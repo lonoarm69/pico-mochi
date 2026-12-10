@@ -32,31 +32,28 @@
       const hora = `T=${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
       
       navigator.geolocation.getCurrentPosition(async (pos) => {
-        try {
-          const { latitude, longitude } = pos.coords;
-          const url = 'https://open-meteo.com' + latitude + '&longitude=' + longitude + '&current_weather=true';
-          const res = await fetch(url);
-          const data = await res.json();
-          const temp = Math.round(data.current_weather.temperature);
-          const code = data.current_weather.weathercode;
-          const esDia = data.current_weather.is_day;
+      try {
+        const { latitude, longitude } = pos.coords;
+        const url = "https://open-meteo.com" + latitude + "&longitude=" + longitude + "&current_weather=true";
+        const res = await fetch(url);
+        const data = await res.json();
+        const temp = Math.round(data.current_weather.temperature);
+        const code = data.current_weather.weathercode;
+        const esDia = data.current_weather.is_day;
 
-          let icono = "SOL";
-          if (code >= 51) icono = "LLUVIA";
-          else if (code >= 1 && code <= 48) icono = "NUBE";
-          else if (esDia === 0) icono = "NOCHE";
+        let icono = "SOL";
+        if (code >= 51) icono = "LLUVIA";
+        else if (code >= 1 && code <= 48) icono = "NUBE";
+        else if (esDia === 0) icono = "NOCHE";
 
-          const paquete = `${hora}|W=${temp},${icono}`;
-          await rxChar.writeValue(new TextEncoder().encode(paquete));
-          document.getElementById('estado').innerText = `✅ Sincronizado: ${temp}°C (${icono}) — ${hora.slice(2)}`;
-        } catch (e) {
-          await rxChar.writeValue(new TextEncoder().encode(hora));
-          document.getElementById('estado').innerText = `✅ Hora enviada (${hora.slice(2)}), sin datos de clima.`;
-        }
-      }, async () => {
-        // Si no se otorga permiso de GPS, al menos envía la hora exacta
+        const paquete = `${hora}|W=${temp},${icono}`;
+        await rxChar.writeValue(new TextEncoder().encode(paquete));
+        document.getElementById('estado').innerText = `✅ Sincronizado: ${temp}°C (${icono}) - ${hora.slice(2)}`;
+      } catch (e) {
         await rxChar.writeValue(new TextEncoder().encode(hora));
-        document.getElementById('estado').innerText = `✅ Hora enviada (${hora.slice(2)}). Activa GPS para el clima.`;
+        document.getElementById('estado').innerText = `❌ Error: ${e.message} (Hora enviada: ${hora.slice(2)})`;
+      }
+
       });
     }
 
