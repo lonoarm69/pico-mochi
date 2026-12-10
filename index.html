@@ -34,7 +34,9 @@
       navigator.geolocation.getCurrentPosition(async (pos) => {
         try {
           const { latitude, longitude } = pos.coords;
-          const base = "https://open-meteo.com";
+          const sub = "api";
+          const ruta = "/v1/forecast";
+          const base = `https://${sub}.open-meteo.com${ruta}`;
           const url = `${base}?latitude=${latitude}&longitude=${longitude}&current_weather=true`;
           const res = await fetch(url);
           const data = await res.json();
