@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Auto-Sync Pico-Mochi</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #111; color: #eee; text-align: center; padding: 30px 20px; }
+    h2 { color: #00dcff; margin-bottom: 8px; }
+    p { color: #aaa; font-size: 14px; margin-bottom: 24px; }
+    button { background: #00dcff; color: #000; border: none; padding: 16px 28px; font-size: 18px; font-weight: bold; border-radius: 14px; cursor: pointer; box-shadow: 0 4px 15px rgba(0,220,255,0.3); }
+    button:active { transform: scale(0.97); }
+    #estado { margin-top: 28px; font-size: 16px; color: #32ff6e; background: #1c1c1c; padding: 14px; border-radius: 10px; display: inline-block; max-width: 90%; }
+  </style>
+</head>
+<body>
+  <h2>🤖 Auto-Sync Pico-Mochi</h2>
+  <p>Sincroniza hora y clima local automáticamente por Bluetooth.</p>
+  <button onclick="conectar()">Conectar Pico-Mochi</button>
+  <br>
+  <div id="estado">Listo para conectar</div>
+
+  <script>
+    const NUS_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const RX_UUID  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+    const TX_UUID  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+    let rxChar = null;
+
+    async function enviarHoraYClima() {
+      if (!rxChar) return;
+      const d = new Date();
+      const hora = `T=${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+      
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const url = `https://open-meteo.com{latitude}&longitude=${longitude}&current_weather=true`;
+          const res = await fetch(url);
+          const data = await res.json();
+          const temp = Math.round(data.current_weather.temperature);
+          const code = data.current_weather.weathercode;
+          const esDia = data.current_weather.is_day;
+
+          let icono = "SOL";
+          if (code >= 51) icono = "LLUVIA";
+          else if (code >= 1 && code <= 48) icono = "NUBE";
+          else if (esDia === 0) icono = "NOCHE";
+
+          const paquete = `${hora}|W=${temp},${icono}`;
+          await rxChar.writeValue(new TextEncoder().encode(paquete));
+          document.getElementById('estado').innerText = `✅ Sincronizado: ${temp}°C (${icono}) — ${hora.slice(2)}`;
+        } catch (e) {
+          await rxChar.writeValue(new TextEncoder().encode(hora));
+          document.getElementById('estado').innerText = `✅ Hora enviada (${hora.slice(2)}), sin datos de clima.`;
+        }
+      }, async () => {
+        // Si no se otorga permiso de GPS, al menos envía la hora exacta
+        await rxChar.writeValue(new TextEncoder().encode(hora));
+        document.getElementById('estado').innerText = `✅ Hora enviada (${hora.slice(2)}). Activa GPS para el clima.`;
+      });
+    }
+
+    async function conectar() {
+      try {
+        document.getElementById('estado').innerText = 'Buscando Pico-Mochi...';
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ name: 'Pico-Mochi' }],
+          optionalServices: [NUS_UUID]
+        });
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(NUS_UUID);
+        rxChar = await service.getCharacteristic(RX_UUID);
+        const txChar = await service.getCharacteristic(TX_UUID);
+
+        await txChar.startNotifications();
+        txChar.addEventListener('characteristicvaluechanged', (e) => {
+          const msg = new TextDecoder().decode(e.target.value).trim();
+          if (msg === 'SYNC') enviarHoraYClima();
+        });
+
+        document.getElementById('estado').innerText = 'Conectado. Obteniendo hora y clima...';
+        await enviarHoraYClima();
+      } catch (err) {
+        document.getElementById('estado').innerText = '⚠️ ' + err.message;
+      }
+    }
+  </script>
+</body>
+</html>
